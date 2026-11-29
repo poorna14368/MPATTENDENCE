@@ -1,5 +1,5 @@
 /* MP attendance service worker: offline support + daily reminder check */
-const CACHE = 'mp-attendance-v7';
+const CACHE = 'mp-attendance-v11';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

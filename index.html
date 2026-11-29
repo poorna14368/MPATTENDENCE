@@ -227,9 +227,9 @@ body.mood-danger .tick:not(.on),body.mood-storm .tick:not(.on),body.mood-dark .t
 /* modal sheets (terms, donation) */
 .modal{position:fixed;inset:0;z-index:60;background:rgba(5,8,40,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center}
 .modal[hidden]{display:none}
-.sheet{--ink:#0E1647;--soft:#4A5590;--line:rgba(40,60,190,.2);--chip:#E8EEFF;--accent:#2446E0;--accent-ink:#fff;--bad:#E5483B;
+.sheet{--card:#FFFFFF;--ink:#0E1647;--soft:#4A5590;--line:rgba(40,60,190,.2);--chip:#E8EEFF;--accent:#2446E0;--accent-ink:#fff;--bad:#E5483B;
   background:#fff;color:#0E1647;width:100%;max-width:560px;max-height:94vh;overflow-y:auto;border-radius:26px 26px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,10,.4)}
-@media (prefers-color-scheme:dark){.sheet{--ink:#F2F5FF;--soft:#B3BCEE;--line:rgba(150,165,255,.3);--chip:#222C72;--accent:#8CA0FF;--accent-ink:#0A1040;--bad:#FF7A6B;background:#141C66;color:#F2F5FF}}
+@media (prefers-color-scheme:dark){.sheet{--card:#1B2578;--ink:#F2F5FF;--soft:#B3BCEE;--line:rgba(150,165,255,.3);--chip:#222C72;--accent:#8CA0FF;--accent-ink:#0A1040;--bad:#FF7A6B;background:#141C66;color:#F2F5FF}}
 @media (min-width:600px){.modal{align-items:center}.sheet{border-radius:26px}}
 .sheet h2{margin:0;font-size:22px}
 .sheet .sub2{margin:4px 0 14px;opacity:.75;font-size:14px}
@@ -256,6 +256,10 @@ body.mood-danger .tick:not(.on),body.mood-storm .tick:not(.on),body.mood-dark .t
 .glist li{display:flex;gap:10px;align-items:center;background:var(--chip);border-radius:12px;padding:10px 12px;font-size:15px;font-weight:600}
 .gtip{background:color-mix(in srgb,var(--accent) 12%,transparent);border-left:4px solid var(--accent);border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0}
 .gbody{font-size:16px;line-height:1.5;margin:0}
+/* cancelled and replaced classes */
+.prow.canc{opacity:.7}
+.ctag{font-size:11px;font-weight:800;background:var(--bad);color:#fff;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+.rtag{font-size:11px;font-weight:800;background:var(--hi);color:var(--hi-ink);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px;white-space:nowrap}
 /* small screens */
 header.top{flex-wrap:wrap;gap:2px 12px}
 @media (max-width:420px){.mp{font-size:60px}.sub{font-size:19px;letter-spacing:5px;padding-bottom:6px}}
@@ -378,7 +382,7 @@ const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return fmt(d)};
 const f2=n=>(Math.round(n*100)/100).toFixed(2);
 
 function defaultState(){
-  return {subjects:[],tt:{0:[],1:[],2:[],3:[],4:[],5:[],6:[]},start:todayS(),end:'',pp:0.4386,target:75,dayRule:'any',hol:{},att:{},ex:{},len:{},rem:{on:false,time:'17:00'}};
+  return {subjects:[],tt:{0:[],1:[],2:[],3:[],4:[],5:[],6:[]},start:todayS(),end:'',pp:0.4386,target:75,dayRule:'any',hol:{},att:{},ex:{},len:{},ov:{},rem:{on:false,time:'17:00'}};
 }
 let S=defaultState();
 let tab='day',cur=todayS(),cal={y:0,m:0},just=-1,confirmReset=false,missFilter='',showMiss=false,whatMode='absent',whatN=1,confirmNew=false,confirmKind='',pendingBk=null;
@@ -406,11 +410,22 @@ function lenOf(name){
   if(v>=1) return v;
   return /lab/i.test(String(name))?3:1;
 }
-function dayItems(ds){
-  const ps=S.tt[parse(ds).getDay()]||[],ex=S.ex[ds]||[];
+/* every regular period of a day, including cancelled ones (shown on the Classes tab) */
+function slotsOf(ds){
+  const ps=S.tt[parse(ds).getDay()]||[],ov=(S.ov&&S.ov[ds])||{};
   let pos=1;
-  const reg=S.hol[ds]?[]:ps.map((p,i)=>{const n=lenOf(p),o={p:p,k:i,n:n,s:pos,e:pos+n-1,l:n>1?'P'+pos+'-P'+(pos+n-1):'P'+pos};pos+=n;return o;});
-  return reg.concat(ex.map(e=>({p:e.s,k:'x'+e.id,n:lenOf(e.s),l:'Extra',x:true,id:e.id})));
+  return S.hol[ds]?[]:ps.map((p,i)=>{
+    const n=lenOf(p),it={p:p,orig:p,k:i,n:n,s:pos,e:pos+n-1,l:n>1?'P'+pos+'-P'+(pos+n-1):'P'+pos},o=ov[i];
+    pos+=n;
+    if(o&&o.t==='cancel') it.cancel=true;
+    else if(o&&o.t==='replace'&&o.s){it.p=o.s;it.rep=true;}
+    return it;
+  });
+}
+/* the classes that really happened: cancelled periods are left out, replaced ones count for the new subject */
+function dayItems(ds){
+  const ex=S.ex[ds]||[];
+  return slotsOf(ds).filter(x=>!x.cancel).concat(ex.map(e=>({p:e.s,k:'x'+e.id,n:lenOf(e.s),l:'Extra',x:true,id:e.id})));
 }
 function dayAttended(ds){
   const a=S.att[ds]||{},it=dayItems(ds);
@@ -437,7 +452,7 @@ function compute(){
     if(dayAttended(ds)) R.ad++;
     if(items.every(it=>a[it.k])) R.perfect++;
     if(lost.length) R.missed.push({d:ds,list:lost,total:items.length});
-    R.trend.push({d:ds,v:R.ad/R.wd*100});
+    R.trend.push({d:ds,v:R.cond?R.att/R.cond*100:0});
   }
   R.missed.reverse();
   if(S.end&&S.end>t){
@@ -467,7 +482,7 @@ function viewDay(){
       <div class="row" style="margin-top:12px"><button class="btn pri" data-act="tab" data-tab="setup">Open Setup</button><button class="btn" data-act="sample">Try a sample timetable</button><button class="btn" data-act="guide-open">How to use</button></div></div>`;
   }
   const d=parse(cur),dow=d.getDay(),ps=S.tt[dow]||[],hol=!!S.hol[cur],fut=cur>todayS();
-  const a=S.att[cur]||{},items=dayItems(cur),exs=S.ex[cur]||[];
+  const a=S.att[cur]||{},items=dayItems(cur),exs=S.ex[cur]||[],rows=slotsOf(cur).concat(items.filter(x=>x.x));
   const n=items.filter(x=>a[x.k]).length;
   const out=(S.start&&cur<S.start)||(S.end&&cur>S.end);
   let h=`<div class="daynav"><button class="ic" data-act="prevday" aria-label="Previous day">‹</button>
@@ -476,21 +491,25 @@ function viewDay(){
     <div class="row" style="margin-bottom:12px"><input type="date" value="${cur}" data-f="pickday" aria-label="Pick a date" style="flex:1"><button class="btn" data-act="today">Today</button></div>`;
   if(cur===todayS()&&remDue()) h+=`<div class="banner info" style="background:var(--hi);color:var(--hi-ink)">Reminder: you have not ticked today's classes yet.</div>`;
   h+=`<div class="card" style="position:relative">${(items.length&&n===items.length&&!fut&&!out)?'<div class="sticker" aria-hidden="true">★</div>':''}`;
-  if(!items.length&&!(hol&&ps.length)){
+  if(!rows.length&&!(hol&&ps.length)){
     h+=`<p class="empty" style="margin:0">No classes on ${DAYS[dow]}s in your timetable. If you had an extra class today, add it below.</p>`;
   }else{
     if(hol) h+=`<div class="banner hol">Holiday. Regular periods are not counted${exs.length?', but the extra classes below are.':'.'}</div>`;
     else if(out) h+=`<div class="banner info">This date is outside your semester dates, so it is not counted.</div>`;
     else if(fut) h+=`<div class="banner info">This day has not happened yet. You can tick classes once the day arrives.</div>`;
-    h+=items.map(it=>`<div class="prow">
-      <span class="pn">${it.x?'+':(it.n>1?it.s+'-'+it.e:it.s)}</span><span class="dot" style="background:${color(it.p)}"></span><span class="pname">${esc(it.p)}${it.n>1?'<span class="ptag">'+it.n+' periods</span>':''}${it.x?'<span class="xtag">EXTRA</span>':''}</span>
-      ${it.x?`<button class="btn sm" data-act="delx" data-id="${it.id}" aria-label="Remove extra class ${esc(it.p)}">×</button>`:''}
+    h+=rows.map(it=>{
+      if(it.cancel) return `<div class="prow canc"><span class="pn">${it.n>1?it.s+'-'+it.e:it.s}</span><span class="dot" style="background:${color(it.p)}"></span><span class="pname"><span style="text-decoration:line-through">${esc(it.p)}</span><span class="ctag">CANCELLED</span></span><button class="btn sm" data-act="slot-undo" data-k="${it.k}" aria-label="Restore ${esc(it.p)}">Undo</button></div>`;
+      return `<div class="prow">
+      <span class="pn">${it.x?'+':(it.n>1?it.s+'-'+it.e:it.s)}</span><span class="dot" style="background:${color(it.p)}"></span><span class="pname">${esc(it.p)}${it.rep?'<span class="rtag">replaces '+esc(it.orig)+'</span>':''}${it.n>1?'<span class="ptag">'+it.n+' periods</span>':''}${it.x?'<span class="xtag">EXTRA</span>':''}</span>
+      ${it.x?`<button class="btn sm" data-act="delx" data-id="${it.id}" aria-label="Remove extra class ${esc(it.p)}">×</button>`:`<button class="btn sm" data-act="slot-menu" data-k="${it.k}" aria-label="Cancel or replace ${esc(it.p)}">⋯</button>`}
       <button class="tick ${a[it.k]?'on':''} ${(just===String(it.k)&&a[it.k])?'just':''}" data-act="tick" data-k="${it.k}" aria-pressed="${!!a[it.k]}" aria-label="Attended ${esc(it.p)}">
-        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`).join('');
+        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;}).join('');
     if(items.length) h+=`<div class="sumline"><span>${n} of ${items.length} attended</span><small>${(fut||out)?'':(n===items.length?'Perfect day!':(dayAttended(cur)?'Counts as present':'Counts as absent'))}</small></div>`;
     h+=`<div class="row" style="margin-top:12px">
       ${items.length?`<button class="btn" data-act="all">${n===items.length?'Clear all ticks':'Tick all classes'}</button>`:''}
       ${ps.length?`<button class="btn" data-act="holiday">${hol?'Remove holiday':'Mark as holiday'}</button>`:''}</div>`;
+    if(slotsOf(cur).length&&!hol) h+=`<div class="row" style="margin-top:12px"><button class="btn" data-act="pick-cancel">Class cancelled</button><button class="btn" data-act="pick-replace">Replace class</button></div>
+      <p class="note">A cancelled class is not counted. A replaced class counts for the subject that took the period. You can also tap <b>⋯</b> on a period.</p>`;
   }
   h+=`</div>`;
   h+=`<div class="card"><h2>Add extra class</h2><div class="row"><select id="xsub" style="flex:1" aria-label="Subject of extra class">${S.subjects.map(x=>`<option>${esc(x)}</option>`).join('')}</select><button class="btn pri" data-act="addx">Add extra class</button></div>
@@ -513,17 +532,16 @@ function viewDay(){
 
 function viewStats(){
   if(!S.subjects.length) return `<div class="card"><p class="empty" style="margin:0">Add subjects and a timetable in Setup first.</p></div>`;
-  const R=compute(),total=R.wd+R.remDays,P=R.wd?R.ad/R.wd*100:0,Pt=total?R.ad/total*100:0,best=total?(R.ad+R.remDays)/total*100:0,absent=R.wd-R.ad,low=P<S.target;
+  const R=compute(),total=R.wd+R.remDays,P=R.cond?R.att/R.cond*100:0,best=(R.cond+R.remain)?(R.att+R.remain)/(R.cond+R.remain)*100:0,absent=R.wd-R.ad,low=P<S.target;
   const rule=S.dayRule==='all'?'attend all classes of that day':'attend at least one class that day';
   const lv=moodOf(R),eb={good:'YOUR ATTENDANCE',dark:'YOUR ATTENDANCE · CLOUDS ARE COMING',storm:'STORM WARNING · ATTEND MORE',danger:"YOU'RE IN DANGER!"}[lv];
-  let h=helpBtn('stats')+`<div class="card hero lv-${lv}"><div class="eyebrow">${eb}</div><div class="big">${f2(Pt)}<small>%</small></div>
-    <div class="formula"><mark>${R.ad} ÷ ${total} × 100</mark> = ${f2(Pt)}%</div>
-    <div class="formula" style="margin-top:2px">days attended ÷ total working days × 100</div>
-    <div class="formula" style="margin-top:6px">So far: ${R.ad} ÷ ${R.wd} × 100 = <b>${f2(P)}%</b></div>
+  let h=helpBtn('stats')+`<div class="card hero lv-${lv}"><div class="eyebrow">${eb}</div><div class="big">${f2(P)}<small>%</small></div>
+    <div class="formula"><mark>${R.att} ÷ ${R.cond} × 100</mark> = ${f2(P)}%</div>
+    <div class="formula" style="margin-top:2px">classes attended ÷ classes conducted × 100</div>
     <span class="pill ${low?'low':''}">${lv==='danger'?'DANGER ZONE':(low?'BELOW TARGET':'ON TRACK')}</span>
-    <div class="meter" role="img" aria-label="Attendance ${f2(Pt)} percent of the semester, target ${S.target} percent"><div class="ghost" style="width:${Math.min(best,100)}%"></div><div class="fill ${low?'low':''}" style="width:${Math.min(Pt,100)}%"></div><div class="tgt" style="left:calc(${Math.min(S.target,100)}% - 1px)"></div></div>
+    <div class="meter" role="img" aria-label="Attendance ${f2(P)} percent, target ${S.target} percent"><div class="ghost" style="width:${Math.min(best,100)}%"></div><div class="fill ${low?'low':''}" style="width:${Math.min(P,100)}%"></div><div class="tgt" style="left:calc(${Math.min(S.target,100)}% - 1px)"></div></div>
     <div class="meterlbl"><span>0%</span><span>Target ${S.target}%</span><span>100%</span></div>
-    <p class="note">${S.end?`Total working days = ${R.wd} so far + ${R.remDays} left = ${total}. If you attend every remaining day, you reach ${f2(best)}%.`:'Set the last day of classes in Setup so the app can count the total working days of the semester.'} A day counts as attended when you ${rule}.</p></div>`;
+    <p class="note">Each period is one class, so a Lab counts as 3 classes. ${S.end?`Classes left: ${R.remain}. If you attend every remaining class, you reach ${f2(best)}%.`:'Set the last day of classes in Setup to see how many classes are left.'}</p></div>`;
   h+=edgeCard(R,P);
   h+=`<div class="card"><h2>Cross-check with your college</h2>
     <p style="margin:0"><b>Please cross-check once at college.</b> The information you entered here (timetable, dates, holidays, ticks) may or may not be correct, so this attendance may not be 100% correct.</p>
@@ -540,11 +558,11 @@ function viewStats(){
     <div class="kpi"><b>${R.cond}</b><span>Periods conducted</span></div>
     <div class="kpi"><b>${R.att}</b><span>Periods attended</span></div></div>`;
   if(S.end){
-    const total=R.wd+R.remDays,need=Math.ceil(S.target/100*total-1e-9),stillNeed=Math.max(0,need-R.ad),canMiss=R.ad+R.remDays-need;
+    const tot=R.cond+R.remain,need=Math.ceil(S.target/100*tot-1e-9),stillNeed=Math.max(0,need-R.att),raw=R.att+R.remain-need,canMiss=Math.min(R.remain,raw);
     let msg;
-    if(canMiss<0) msg=`Even if you attend every remaining day, you reach ${f2((R.ad+R.remDays)/(total||1)*100)}%, which is below ${S.target}%.`;
-    else if(stillNeed===0) msg=`You already have the ${need} days needed for ${S.target}%. You can still be absent on up to ${canMiss} of the ${R.remDays} remaining working days.`;
-    else msg=`You need ${stillNeed} more attended days to reach ${S.target}%. You can be absent on up to ${canMiss} of the ${R.remDays} remaining working days.`;
+    if(raw<0) msg=`Even if you attend every remaining class, you reach ${f2((R.att+R.remain)/(tot||1)*100)}%, which is below ${S.target}%.`;
+    else if(stillNeed===0) msg=`You already have the ${need} classes needed for ${S.target}%. You can still miss up to ${canMiss} of the ${R.remain} remaining classes.`;
+    else msg=`You need ${stillNeed} more attended classes to reach ${S.target}%. You can miss up to ${canMiss} of the ${R.remain} remaining classes.`;
     h+=`<div class="card"><h2>Can I skip?</h2><p style="margin:0">${msg}</p></div>`;
   }
   h+=`<div class="card"><h2>Star stickers</h2>${R.perfect?`<div class="starrow" aria-label="${R.perfect} perfect days">${'★'.repeat(Math.min(R.perfect,60))}</div>`:'<p class="empty" style="margin:0">No stars yet. Attend every class in a day to earn one.</p>'}
@@ -578,11 +596,11 @@ function viewStats(){
 /* ---- chart builders ---- */
 function donut(att,missed){
   const r=64,C=2*Math.PI*r,tot=att+missed,fr=tot?att/tot:0;
-  return `<svg class="chart" viewBox="0 0 170 170" style="max-width:200px;margin:0 auto" role="img" aria-label="Days attended ${att}, absent ${missed}">
+  return `<svg class="chart" viewBox="0 0 170 170" style="max-width:200px;margin:0 auto" role="img" aria-label="Classes attended ${att}, missed ${missed}">
     <circle cx="85" cy="85" r="${r}" fill="none" stroke="${tot?'var(--bad)':'var(--chip)'}" stroke-width="22"/>
     ${tot?`<circle cx="85" cy="85" r="${r}" fill="none" stroke="var(--ok)" stroke-width="22" stroke-dasharray="${C*fr} ${C}" transform="rotate(-90 85 85)"/>`:''}
     <text x="85" y="84" text-anchor="middle" style="font-size:26px;font-weight:800;fill:var(--ink)">${att}/${tot}</text>
-    <text x="85" y="102" text-anchor="middle" class="tx">days attended</text></svg>`;
+    <text x="85" y="102" text-anchor="middle" class="tx">classes attended</text></svg>`;
 }
 function pie(items){
   const tot=items.reduce((a,b)=>a+b.v,0);
@@ -627,29 +645,29 @@ function line(tr){
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Attendance percentage over working days">${g}</svg>`;
 }
 function flow(R){
-  const total=R.wd+R.remDays,P=R.wd?R.ad/R.wd*100:0,Pt=total?R.ad/total*100:0,safe=P>=S.target,ab=R.wd-R.ad;
+  const P=R.cond?R.att/R.cond*100:0,safe=P>=S.target;
   const box=(x,y,w,h,l1,l2,cls='')=>`<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" class="fbox ${cls}"/>
     <text x="${x+w/2}" y="${y+h/2-4}" text-anchor="middle" class="tx">${l1}</text>
     <text x="${x+w/2}" y="${y+h/2+14}" text-anchor="middle" class="tv" style="font-size:14px">${l2}</text></g>`;
   const ar=(d)=>`<path d="${d}" class="farrow" marker-end="url(#ah)"/>`;
   return `<svg class="chart" viewBox="0 0 360 420" role="img" aria-label="Flowchart of how attendance is calculated">
     <defs><marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--soft)"/></marker></defs>
-    ${box(20,8,200,50,'Working days (so far / total)',R.wd+' / '+total)}
+    ${box(20,8,200,50,'Classes conducted so far',String(R.cond))}
     ${box(240,8,110,50,'Holidays skipped',R.hd+' days','hol')}
     ${ar('M220 33H238')}
     ${ar('M90 58V88')}${ar('M150 58L262 88')}
-    ${box(10,90,160,50,'Days attended',String(R.ad),'ok')}
-    ${box(190,90,160,50,'Days absent',String(ab),'bad')}
+    ${box(10,90,160,50,'Classes attended',String(R.att),'ok')}
+    ${box(190,90,160,50,'Classes missed',String(R.cond-R.att),'bad')}
     ${ar('M90 140V168')}
-    ${box(10,170,160,50,R.ad+' ÷ '+total+' × 100',f2(Pt)+'%','hi')}
+    ${box(10,170,160,50,R.att+' ÷ '+R.cond+' × 100',f2(P)+'%','hi')}
     ${ar('M90 220V246')}
     <g><path d="M90 248L170 290L90 332L10 290Z" class="fbox"/>
-      <text x="90" y="286" text-anchor="middle" class="tx">So far ${f2(P)}% ≥ ${S.target}%?</text>
+      <text x="90" y="286" text-anchor="middle" class="tx">${f2(P)}% ≥ ${S.target}% ?</text>
       <text x="90" y="302" text-anchor="middle" class="tv" style="font-size:12px">${safe?'Yes':'No'}</text></g>
     ${ar('M90 332V354')}
     ${box(10,356,160,40,'','Safe. Keep going',safe?'ok':'ok dimmed')}
     ${ar('M170 290H190')}
-    ${box(190,265,160,50,'','Attend more days',safe?'bad dimmed':'bad')}
+    ${box(190,265,160,50,'','Attend more classes',safe?'bad dimmed':'bad')}
     <text x="100" y="348" class="tx">Yes</text><text x="174" y="284" class="tx">No</text>
   </svg>`;
 }
@@ -658,12 +676,12 @@ function viewCharts(){
   const R=compute(),missed=R.cond-R.att;
   const cItems=S.subjects.map(s=>({l:s,v:(R.subj[s]||{c:0}).c,c:color(s)}));
   const aItems=S.subjects.map(s=>({l:s,v:(R.subj[s]||{a:0}).a,c:color(s)}));
-  return `<div class="card"><h2>Days attended vs absent</h2>${donut(R.ad,R.wd-R.ad)}
-      <div class="legend" style="justify-content:center"><span><i style="background:var(--ok)"></i>Attended ${R.ad} days</span><span><i style="background:var(--bad)"></i>Absent ${R.wd-R.ad} days</span></div></div>
+  return `<div class="card"><h2>Classes attended vs missed</h2>${donut(R.att,R.cond-R.att)}
+      <div class="legend" style="justify-content:center"><span><i style="background:var(--ok)"></i>Attended ${R.att} classes</span><span><i style="background:var(--bad)"></i>Missed ${R.cond-R.att} classes</span></div></div>
     <div class="card"><h2>Periods conducted by subject</h2>${pie(cItems)}</div>
     <div class="card"><h2>Periods attended by subject</h2>${pie(aItems)}</div>
     <div class="card"><h2>Subject-wise bar graph</h2>${bars(R)}</div>
-    <div class="card"><h2>Attendance trend</h2>${line(R.trend)}<p class="note">Each point is days attended ÷ working days so far × 100.</p></div>
+    <div class="card"><h2>Attendance trend</h2>${line(R.trend)}<p class="note">Each point is classes attended ÷ classes conducted so far × 100.</p></div>
     <div class="card"><h2>Attendance flowchart</h2>${flow(R)}</div>`;
 }
 
@@ -675,7 +693,7 @@ function viewSetup(){
     <div class="row" style="margin-top:10px">
     <div class="field"><label for="f-dr">A day counts as attended when</label><select id="f-dr" data-f="dayrule"><option value="any" ${S.dayRule==='all'?'':'selected'}>I attend at least 1 class</option><option value="all" ${S.dayRule==='all'?'selected':''}>I attend all classes</option></select></div>
     <div class="field"><label for="f-tg">Target attendance %</label><input id="f-tg" type="number" min="1" max="100" value="${S.target}" data-f="target"></div></div>
-    <p class="note">Attendance % = days attended ÷ total working days of the semester × 100. Set the last day of classes so the total can be counted. Holidays are not working days.</p></div>
+    <p class="note">Attendance % = classes attended ÷ classes conducted × 100. Holidays are not counted. The last day of classes is used to count how many classes are left.</p></div>
   <div class="card"><h2>Settings checklist</h2>
     <p style="margin:0"><b>Cross-check once at college.</b> The information you entered may or may not be correct. Your attendance is only right if these match your college:</p>
     <ul style="margin:8px 0 0;padding-left:20px;line-height:1.7">
@@ -714,8 +732,8 @@ function viewSetup(){
 }
 
 function moodOf(R){
-  const P=R.wd?R.ad/R.wd*100:0;
-  if(!R.wd) return 'good';
+  const P=R.cond?R.att/R.cond*100:0;
+  if(!R.cond) return 'good';
   if(P<45) return 'danger';
   if(P<65) return 'storm';
   if(P<S.target) return 'dark';
@@ -723,8 +741,8 @@ function moodOf(R){
 }
 function labelOf(P){return P>=S.target?'Safe':(P>=65?'Cloudy':(P>=45?'Storm':'Danger'));}
 /* ===== app info (kept apart from your attendance data) ===== */
-const META_KEY='tickbook:meta',TERMS_V=1;
-const APP_V='2.1';
+const META_KEY='tickbook:meta',TERMS_V=2;
+const APP_V='2.5';
 let META={terms:0,accepted:'',nextAsk:0,never:false,donated:false,guided:false,seen:{}};
 async function loadMeta(){
   try{ if(window.storage){const r=await window.storage.get(META_KEY); if(r&&r.value){META=Object.assign(META,JSON.parse(r.value));return;}} }catch(e){}
@@ -752,22 +770,65 @@ function findQr(){
 }
 const donateOK=()=>!!(DONATE.upi||donateImg);
 
+const SELSTYLE='width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:4px 0 12px';
+function showCancelPick(){
+  const dow=parse(cur).getDay(),list=slotsOf(cur).filter(x=>!x.cancel);
+  if(!list.length){toast('No class left to cancel on this day');return;}
+  openModal(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Class cancelled">
+    <div class="head"><img src="icon-192.png" alt=""><div><h2>Class cancelled</h2></div></div>
+    <p class="sub2">${DAYS[dow]}, ${nice(cur)}. Tick the class that did not happen. A cancelled class is not counted at all: it is not a missed class and it does not change your attendance.</p>
+    ${list.map(it=>`<label style="display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--chip);margin-bottom:6px;font-weight:600;min-height:44px"><input type="checkbox" class="cxbox" data-k="${it.k}" style="width:22px;height:22px"><span>Period ${it.n>1?it.s+'-'+it.e:it.s}: ${esc(it.p)}${it.rep?' <small>(was '+esc(it.orig)+')</small>':''}</span></label>`).join('')}
+    <button class="btn pri" data-act="cancel-do">Mark as cancelled</button>
+    <button class="btn" data-act="modal-close">Close</button></div>`);
+}
+function showReplacePick(){
+  const dow=parse(cur).getDay(),list=slotsOf(cur).filter(x=>!x.cancel);
+  if(!list.length){toast('No class left to replace on this day');return;}
+  if(S.subjects.length<2){toast('Add at least 2 subjects in Setup first');return;}
+  openModal(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Replace class">
+    <div class="head"><img src="icon-192.png" alt=""><div><h2>Replace class</h2></div></div>
+    <p class="sub2">${DAYS[dow]}, ${nice(cur)}. Another subject took a period. The period will count for the new subject.</p>
+    <label for="repFrom"><b>Original class</b> (the period that was replaced)</label>
+    <select id="repFrom" style="${SELSTYLE}">${list.map(it=>`<option value="${it.k}">Period ${it.n>1?it.s+'-'+it.e:it.s}: ${esc(it.orig)}${it.rep?' (now '+esc(it.p)+')':''}</option>`).join('')}</select>
+    <label for="repTo"><b>Replaced by</b> (the subject that was taught)</label>
+    <select id="repTo" style="${SELSTYLE}">${S.subjects.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>
+    <button class="btn pri" data-act="replace-do">Replace class</button>
+    <button class="btn" data-act="modal-close">Close</button></div>`);
+}
+function showSlotMenu(k){
+  const it=slotsOf(cur).find(x=>String(x.k)===String(k));if(!it) return;
+  const others=S.subjects.filter(x=>x!==it.orig),dow=parse(cur).getDay();
+  const state=it.cancel?'This class is marked <b>cancelled</b>.':(it.rep?'This period is marked as <b>replaced by '+esc(it.p)+'</b>.':'');
+  openModal(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Cancel or replace a class">
+    <div class="head"><img src="icon-192.png" alt=""><div><h2>${esc(it.orig)}</h2></div></div>
+    <p class="sub2">${DAYS[dow]}, ${nice(cur)} · period ${it.n>1?it.s+'-'+it.e:it.s}${it.n>1?' ('+it.n+' periods)':''}${state?'<br>'+state:''}</p>
+    <h3 style="margin:6px 0">Class cancelled?</h3>
+    <p class="sub2" style="margin:0 0 6px">A cancelled class is not counted at all. It will not be a missed class and it does not change your attendance.</p>
+    <button class="btn" data-act="slot-cancel" data-k="${it.k}">Mark ${esc(it.orig)} as cancelled</button>
+    <h3 style="margin:16px 0 6px">Class replaced?</h3>
+    <p class="sub2" style="margin:0 0 6px">The original period is <b>${esc(it.orig)}</b>. Which subject took this period instead?</p>
+    ${others.length?`<select id="repsel" aria-label="Subject that replaced ${esc(it.orig)}" style="width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${others.map(x=>`<option value="${esc(x)}" ${it.rep&&it.p===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
+      <button class="btn pri" data-act="slot-replace" data-k="${it.k}">Replace with this subject</button>`:'<p class="sub2">Add another subject in Setup first.</p>'}
+    ${(it.cancel||it.rep)?`<button class="btn" data-act="slot-undo" data-k="${it.k}">Restore ${esc(it.orig)} (undo)</button>`:''}
+    <button class="btn" data-act="modal-close">Close</button></div>`);
+}
 function lockPage(on){document.querySelectorAll('.wrap,nav.bar').forEach(e=>{if(on)e.setAttribute('inert','');else e.removeAttribute('inert');});}
 function openModal(html){const m=$('#modal');m.innerHTML=html;m.hidden=false;document.body.style.overflow='hidden';m.scrollTop=0;lockPage(true);}
 function closeModal(){const m=$('#modal');m.innerHTML='';m.hidden=true;document.body.style.overflow='';lockPage(false);}
 const TABHELP={
   stats:{t:'How to read Attendance',sub:'Here is what you will see on this page.',items:[
-    'The big number is your attendance: <b>days attended ÷ total working days × 100</b>.',
-    '<b>So far</b> shows your attendance up to today. The sky changes with it: sunny at your target or above, clouds below it, storm below 65%, danger below 45%.',
+    'The big number is your attendance: <b>classes attended ÷ classes conducted × 100</b>. Each period is one class, so a Lab counts as 3.',
+    'The sky changes with your attendance: sunny at your target or above, clouds below it, storm below 65%, danger below 45%.',
     '<b>Edge check</b> shows how close you are to your target. Use <b>What if…</b> to try absent or present days.',
-    '<b>Can I skip?</b> tells you how many more days you can miss.',
+    '<b>Can I skip?</b> tells you how many more classes you can miss.',
     '<b>Classes you missed</b> lists every date and class you did not tick. If you did attend, tick it on the Classes tab.',
     'The subject table counts periods. A <b>Lab counts as 3 periods</b>.',
+    '<b>Cancelled</b> classes are not counted at all. A <b>replaced</b> class counts for the subject that took the period. Use the ⋯ button on the Classes tab.',
     'Please cross-check the numbers with your college once.']},
   setup:{t:'How to use Setup',sub:'Set these once. After that you only tick your classes.',items:[
     '<b>Subjects</b>: add every subject. Choose how many periods one class takes. A Lab is 3 periods.',
     '<b>Weekly timetable</b>: for each day, tap + Add period and pick the subject, in your college order.',
-    '<b>Semester</b>: set the first and last day of classes. The last day is needed to count the total working days.',
+    '<b>Semester</b>: set the first and last day of classes. The last day is used to count how many classes are left.',
     '<b>Holidays</b>: add your college holidays. They are not counted.',
     '<b>Day rule</b>: choose when a day counts as present.',
     'Reminder, Backup, Install and Support are optional. Make a backup now and then.']}
@@ -794,6 +855,7 @@ function showTerms(again){
     ['Free, "as it is"','The app is free. It may have mistakes and may change in future. It is given as it is, with no guarantee.'],
     ['Notifications','Reminders are optional and you can turn them on in Setup. They can come late, or not at all, when your phone is in battery saver or the app has been closed for long.'],
     ['Optional support','After you have used the app for a few days, it may ask once if you would like to support it with a small donation by UPI. This is completely optional. The money goes straight to the developer through your own UPI app. This app never sees or handles any payment.'],
+    ['Cancelled and replaced classes','You mark cancelled and replaced classes yourself on the Classes tab (tap ⋯ on a period). A cancelled class is not counted at all. A replaced class counts for the subject that really took the period. The app trusts what you mark, so please keep it correct.'],
     ['Use it honestly','Use the app for your own attendance. Please do not enter false data to show others or your college.'],
     ['About these notes','This app is not connected to any college or company. These notes may be updated, and you can read them again in Setup.']
   ];
@@ -959,7 +1021,14 @@ function remindersCard(){
 let installEv=null;
 const isStandalone=()=>(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;if(tab==='setup')render();});
-window.addEventListener('appinstalled',()=>{installEv=null;toast('App installed');if(tab==='setup')render();});
+window.addEventListener('appinstalled',()=>{
+  /* every fresh install starts with the terms again (the browser keeps old data after an uninstall) */
+  installEv=null;
+  META.terms=0;META.accepted='';META.guided=false;META.seen={};META.nextAsk=0;
+  saveMeta();
+  toast('App installed. Open it from your home screen.');
+  if(tab==='setup')render();
+});
 function installCard(){
   if(isStandalone()) return `<div class="card"><h2>App</h2><p style="margin:0">You are using MP attendance as an installed app. It also works offline.</p></div>`;
   return `<div class="card"><h2>Install as an app</h2>
@@ -1031,47 +1100,32 @@ function readBackup(file){
   r.readAsText(file);
 }
 function edgeCard(R,P){
-  const A=R.ad,W=R.wd,T=S.target;
-  const draw=(main,sub,cls,N,np,line)=>`<div class="card"><h2>Edge check</h2>
+  const A=R.att,C=R.cond,T=S.target;
+  if(!C) return `<div class="card"><h2>Edge check</h2><p class="empty" style="margin:0">Tick your classes for a few days and I will tell you how close you are to ${T}%.</p></div>`;
+  const drop=A/(C+1)*100;
+  let main,sub,cls='';
+  if(P>=T){
+    const m=Math.max(0,Math.floor(100*A/T-C+1e-9));
+    if(m===0){cls='warn';main=`You are right on the edge! Missing the next class drops you to ${f2(drop)}%, below ${T}%.`;}
+    else if(m===1){cls='warn';main=`You are close to the edge. You can miss only 1 more class.`;}
+    else main=`You are safe. You can miss ${m} more classes and stay at ${T}% or above.`;
+    sub=`If you miss the next class: ${f2(drop)}%.`+(m>=1?` After ${m} missed class${m>1?'es':''}: ${f2(A/(C+m)*100)}%.`:'');
+  }else{
+    cls=P<65?'bad':'warn';
+    if(T>=100){main=`A ${T}% target needs every class.`;}
+    else{
+      const k=Math.max(1,Math.ceil((T*C-100*A)/(100-T)-1e-9));
+      main=`You are below ${T}%. Attend the next ${k} class${k>1?'es':''} in a row and you reach ${f2((A+k)/(C+k)*100)}%.`;
+    }
+    sub=`If you miss the next class too: ${f2(drop)}%.`;
+  }
+  const N=whatN,np=whatMode==='absent'?A/(C+N)*100:(A+N)/(C+N)*100;
+  return `<div class="card"><h2>Edge check</h2>
     <p class="edge ${cls}">${main}</p><p class="note" style="margin:0">${sub}</p>
     <div class="whatif"><b>What if…</b>
       <div class="seg" role="group" aria-label="Present or absent"><button class="${whatMode==='absent'?'on':''}" data-act="wimode" data-m="absent">Absent</button><button class="${whatMode==='present'?'on':''}" data-act="wimode" data-m="present">Present</button></div>
-      <div class="stepper"><button class="ic" data-act="wi" data-d="-1" aria-label="Fewer days">−</button><b>${N}</b><button class="ic" data-act="wi" data-d="1" aria-label="More days">+</button><span class="note" style="margin:0">more working day${N>1?'s':''}</span></div>
-      <div class="result">${line} <b>${f2(np)}%</b><span class="tagx">${labelOf(np)}</span></div></div></div>`;
-  if(!W) return `<div class="card"><h2>Edge check</h2><p class="empty" style="margin:0">Tick your classes for a few days and I will tell you how close you are to ${T}%.</p></div>`;
-  /* with a last day set: use the total working days of the semester */
-  if(S.end){
-    const L=R.remDays,total=W+L,need=Math.ceil(T/100*total-1e-9),canMiss=A+L-need,best=total?(A+L)/total*100:0,still=Math.max(0,need-A);
-    let main,cls='';
-    if(canMiss<0){cls='bad';main=`Even if you attend every remaining working day, you reach only ${f2(best)}%, below ${T}%.`;}
-    else if(canMiss===0){cls='warn';main=`You are right on the edge! If you miss even 1 more working day, you cannot reach ${T}% by the end.`;}
-    else if(canMiss===1){cls='warn';main=`You are close to the edge. You can miss only 1 more working day and still reach ${T}%.`;}
-    else main=`You are safe. You can miss ${canMiss} more working days and still reach ${T}%.`;
-    const sub=(still?`You need ${still} more attended days to reach ${T}%. `:`You already have the days needed for ${T}%. `)+`Best possible by the end: ${f2(best)}%.`;
-    const N=Math.min(whatN,Math.max(1,L));
-    const val=whatMode==='absent'?(A+Math.max(0,L-N))/total*100:(A+Math.min(N,L))/total*100;
-    return draw(main,sub,cls,N,val,whatMode==='absent'?'The best you can reach would be':'Your attendance would be');
-  }
-  /* no last day set: only the days so far can be counted */
-  const drop=A/(W+1)*100;
-  let main,sub,cls='';
-  if(P>=T){
-    const m=Math.max(0,Math.floor(100*A/T-W+1e-9));
-    if(m===0){cls='warn';main=`You are right on the edge! One absent day drops you to ${f2(drop)}%, below ${T}%.`;}
-    else if(m===1){cls='warn';main=`You are close to the edge. You can miss only 1 more working day.`;}
-    else main=`You are safe. You can miss ${m} more working days and stay at ${T}% or above.`;
-    sub=`Absent tomorrow: ${f2(drop)}%.`+(m>=1?` After ${m} absent day${m>1?'s':''}: ${f2(A/(W+m)*100)}%.`:'');
-  }else{
-    cls=P<65?'bad':'warn';
-    if(T>=100){main=`A ${T}% target needs every working day.`;}
-    else{
-      const k=Math.max(1,Math.ceil((T*W-100*A)/(100-T)-1e-9));
-      main=`You are below ${T}%. Attend the next ${k} working day${k>1?'s':''} in a row and you reach ${f2((A+k)/(W+k)*100)}%.`;
-    }
-    sub=`If you are absent tomorrow too: ${f2(drop)}%.`;
-  }
-  const N=whatN,np=whatMode==='absent'?A/(W+N)*100:(A+N)/(W+N)*100;
-  return draw(main,sub,cls,N,np,'Your attendance would be');
+      <div class="stepper"><button class="ic" data-act="wi" data-d="-1" aria-label="Fewer classes">−</button><b>${N}</b><button class="ic" data-act="wi" data-d="1" aria-label="More classes">+</button><span class="note" style="margin:0">more class${N>1?'es':''}</span></div>
+      <div class="result">Your attendance would be <b>${f2(np)}%</b><span class="tagx">${labelOf(np)}</span></div></div></div>`;
 }
 function render(){
   $('#view').innerHTML=({day:viewDay,stats:viewStats,charts:viewCharts,setup:viewSetup})[tab]();
@@ -1134,6 +1188,39 @@ document.addEventListener('click',e=>{
   if(a==='guide-later'){markGuided();closeModal();return;}
   if(a==='guide-setup'){META.seen=META.seen||{};META.seen.setup=true;markGuided();closeModal();tab='setup';render();window.scrollTo(0,0);return;}
   if(a==='guide-sample'){markGuided();closeModal();loadSample();tab='day';render();window.scrollTo(0,0);toast('Sample timetable loaded. Change it in Setup.');return;}
+  if(a==='pick-cancel'){showCancelPick();return;}
+  if(a==='pick-replace'){showReplacePick();return;}
+  if(a==='cancel-do'){
+    const ks=[...document.querySelectorAll('#modal .cxbox:checked')].map(x=>x.dataset.k);
+    if(!ks.length){toast('Tick the class that was cancelled');return;}
+    S.ov=S.ov||{};
+    ks.forEach(k=>{(S.ov[cur]=S.ov[cur]||{})[k]={t:'cancel'};if(S.att[cur]) delete S.att[cur][k];});
+    save();closeModal();render();toast(ks.length>1?'Classes marked as cancelled':'Class marked as cancelled');return;
+  }
+  if(a==='replace-do'){
+    const k=($('#repFrom')||{}).value,v=($('#repTo')||{}).value,it=slotsOf(cur).find(x=>String(x.k)===String(k));
+    if(!it||!v){toast('Pick the original class and the new subject');return;}
+    if(v===it.orig){toast('Pick a different subject');return;}
+    S.ov=S.ov||{};(S.ov[cur]=S.ov[cur]||{})[k]={t:'replace',s:v};
+    save();closeModal();render();toast(it.orig+' period now counts for '+v);return;
+  }
+  if(a==='slot-menu'){showSlotMenu(b.dataset.k);return;}
+  if(a==='slot-cancel'){
+    const k=b.dataset.k;S.ov=S.ov||{};(S.ov[cur]=S.ov[cur]||{})[k]={t:'cancel'};
+    if(S.att[cur]) delete S.att[cur][k];
+    save();closeModal();render();toast('Class marked as cancelled');return;
+  }
+  if(a==='slot-replace'){
+    const k=b.dataset.k,v=($('#repsel')||{}).value;
+    if(!v){toast('Pick the subject that replaced it');return;}
+    S.ov=S.ov||{};(S.ov[cur]=S.ov[cur]||{})[k]={t:'replace',s:v};
+    save();closeModal();render();toast('Period now counts for '+v);return;
+  }
+  if(a==='slot-undo'){
+    const k=b.dataset.k;
+    if(S.ov&&S.ov[cur]){delete S.ov[cur][k];if(!Object.keys(S.ov[cur]).length)delete S.ov[cur];}
+    save();closeModal();render();toast('Original class restored');return;
+  }
   if(a==='terms-open'){showTerms(true);return;}
   if(a==='modal-close'){closeModal();return;}
   if(a==='don-open'||a==='don-yes'){donatePay();return;}
@@ -1199,6 +1286,7 @@ document.addEventListener('click',e=>{
     for(const k in S.tt) S.tt[k]=S.tt[k].filter(x=>x!==s);
     for(const k in S.ex) S.ex[k]=S.ex[k].filter(e=>e.s!==s);
     if(S.len) delete S.len[s];
+    if(S.ov) for(const d in S.ov){for(const k in S.ov[d]){if(S.ov[d][k].t==='replace'&&S.ov[d][k].s===s)delete S.ov[d][k];}if(!Object.keys(S.ov[d]).length)delete S.ov[d];}
     save();
   }
   else if(a==='addp'){
@@ -1303,6 +1391,7 @@ function loadSample(){
   try{const v=localStorage.getItem(META_KEY);if(v)META=Object.assign(META,JSON.parse(v));}catch(e){}
   syncCal();render();
   await load();await loadMeta();syncCal();render();
+  if(/[?&]terms=show/.test(location.search)) META.terms=0;   /* test link: shows the terms again */
   if(META.terms<TERMS_V) showTerms(false);
   else if(!META.guided&&!S.subjects.length) setTimeout(showGuide,600);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(tab==='day')render();scheduleRem();}});
